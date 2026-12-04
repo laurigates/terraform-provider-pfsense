@@ -39,7 +39,7 @@ Surface: resource `pfsense_firewall_alias` (full CRUD + `ImportState` by
 | 2 | WireGuard / Unbound endpoints | **Confirmed**: `/api/v2/vpn/wireguard/*`; Unbound host override = `/api/v2/services/dns_resolver/host_override` |
 | — | ACME | **Confirmed present** (`/api/v2/services/acme/*`) |
 | 4 | OpenAPI version | **3.0.0**, 212 paths. No 3.1-only constructs. Two preprocessing quirks instead — see "Spec preprocessing" below |
-| 5 | `id` semantics | Live ids are **sequential config-array indices 0–7** in list order. They are *positional*, not stable identifiers: deleting an alias renumbers the ones after it. Fine for one-shot import + plan (M0 verified clean); **not** safe as a long-term identity if aliases are deleted outside Terraform. Revisit keying on `name` (natural key) before M4 GitOps cutover. Also: `id` is **not** part of the `FirewallAlias` component schema (it's modelled as a query/body parameter), but the API *does* include `id` (and `_links`) in response `data` payloads |
+| 5 | `id` semantics | Live ids are **sequential config-array indices 0–7** in list order. They are *positional*, not stable identifiers: deleting an alias renumbers the ones after it. The alias resource therefore keys on `name`: before each read, update and delete it checks that the alias at the stored id still has that name, and re-resolves the id from the list endpoint when it moved; import accepts the name. Rules and NAT still use positional ids only. Also: `id` is **not** part of the `FirewallAlias` component schema (it's modelled as a query/body parameter), but the API *does* include `id` (and `_links`) in response `data` payloads |
 | 6 | Acceptance-test VM | Still open — required before exercising create/update/delete (M1) |
 
 ## How to regenerate
@@ -114,9 +114,10 @@ TF_CLI_CONFIG_FILE=../dev.tfrc PFSENSE_HOST=https://<box> PFSENSE_API_KEY=<key> 
 3. **`firewall_rule` resource + data source** (93 live rules) plus NAT —
    extend `generator_config.yml`, regenerate, replicate the thin CRUD layer.
    Consider extracting the generic envelope-CRUD into a shared helper first.
-4. **`id` stability strategy** — positional ids (see open question 5) make
-   drift detection fragile for rules, which are reordered more often than
-   aliases; decide on natural-key lookup or `_links`-based tracking.
+4. **`id` stability strategy** — aliases key on `name` (see open question 5).
+   Rules and NAT still use positional ids, and rules are reordered more often
+   than aliases; key them on a stable field (a rule's `tracker`) through the
+   same `naturalKeyMapper` hook.
 5. **Repo/publishing wiring** — create the GitHub repo, wire up
    release-please and registry publishing.
    **Publish with fresh history**: commits before the sanitization pass

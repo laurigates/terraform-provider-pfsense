@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -57,6 +58,28 @@ func (firewallAliasMapper) setID(m *resource_firewall_alias.FirewallAliasModel, 
 }
 
 func (firewallAliasMapper) applyPath() string { return "/api/v2/firewall/apply" }
+
+// Alias names are unique, so they identify an alias across the renumbering
+// that deleting an earlier alias causes.
+var _ naturalKeyMapper[resource_firewall_alias.FirewallAliasModel] = firewallAliasMapper{}
+
+func (firewallAliasMapper) naturalKeyAttr() string { return "name" }
+
+func (firewallAliasMapper) naturalKey(m *resource_firewall_alias.FirewallAliasModel) types.String {
+	return m.Name
+}
+
+func (firewallAliasMapper) naturalKeyFromData(data json.RawMessage) (string, error) {
+	var a struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(data, &a); err != nil {
+		return "", fmt.Errorf("decoding firewall alias: %w", err)
+	}
+	return a.Name, nil
+}
+
+func (firewallAliasMapper) listPath() string { return "/api/v2/firewall/aliases" }
 
 func (firewallAliasMapper) applyImmediately(m *resource_firewall_alias.FirewallAliasModel) types.Bool {
 	return m.ApplyImmediately
