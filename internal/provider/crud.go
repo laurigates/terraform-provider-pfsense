@@ -264,12 +264,13 @@ func (r *envelopeResource[M]) ImportState(ctx context.Context, req resource.Impo
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 		return
 	}
-	if nk, ok := any(r.mapper).(naturalKeyMapper[M]); ok && req.ID != "" {
+	_, scans := any(r.mapper).(keyScanner)
+	if nk, ok := any(r.mapper).(naturalKeyMapper[M]); ok && !scans && req.ID != "" {
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(nk.naturalKeyAttr()), req.ID)...)
 		return
 	}
 	expected := "a numeric pfSense object id"
-	if nk, ok := any(r.mapper).(naturalKeyMapper[M]); ok {
+	if nk, ok := any(r.mapper).(naturalKeyMapper[M]); ok && !scans {
 		expected += fmt.Sprintf(" or a non-empty %s", nk.naturalKeyAttr())
 	}
 	resp.Diagnostics.AddError(
