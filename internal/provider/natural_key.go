@@ -78,23 +78,38 @@ func (r *envelopeResource[M]) resolve(ctx context.Context, state *M) (int64, jso
 	if want == "" {
 		return 0, nil, fmt.Errorf("resource has neither an id nor a %s to look it up by", r.naturalKeyAttrOrID())
 	}
-	return r.findByKey(ctx, nk, want)
-}
-
-// findByKey scans the list endpoint for the object whose natural key is want.
-func (r *envelopeResource[M]) findByKey(ctx context.Context, nk naturalKeyMapper[M], want string) (int64, json.RawMessage, error) {
-	list, err := r.client.Do(ctx, http.MethodGet, nk.listPath(), nil, nil)
+	id, err := r.findByKey(ctx, nk, want)
 	if err != nil {
 		return 0, nil, err
 	}
+	// Read the single object so the payload has the same shape as a read by id.
+	data, err := r.client.Do(ctx, http.MethodGet, r.mapper.apiPath(),
+		url.Values{"id": []string{strconv.FormatInt(id, 10)}}, nil)
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && apiErr.Code == http.StatusNotFound {
+		return 0, nil, errObjectGone
+	}
+	if err != nil {
+		return 0, nil, err
+	}
+	return id, data, nil
+}
+
+// findByKey scans the list endpoint for the object whose natural key is want
+// and returns its id.
+func (r *envelopeResource[M]) findByKey(ctx context.Context, nk naturalKeyMapper[M], want string) (int64, error) {
+	list, err := r.client.Do(ctx, http.MethodGet, nk.listPath(), nil, nil)
+	if err != nil {
+		return 0, err
+	}
 	var items []json.RawMessage
 	if err := json.Unmarshal(list, &items); err != nil {
-		return 0, nil, fmt.Errorf("decoding %s: %w", nk.listPath(), err)
+		return 0, fmt.Errorf("decoding %s: %w", nk.listPath(), err)
 	}
 	for _, item := range items {
 		got, err := nk.naturalKeyFromData(item)
 		if err != nil {
-			return 0, nil, err
+			return 0, err
 		}
 		if got != want {
 			continue
@@ -103,11 +118,11 @@ func (r *envelopeResource[M]) findByKey(ctx context.Context, nk naturalKeyMapper
 			ID *int64 `json:"id"`
 		}
 		if err := json.Unmarshal(item, &withID); err != nil || withID.ID == nil {
-			return 0, nil, fmt.Errorf("%s entry %q has no id", nk.listPath(), want)
+			return 0, fmt.Errorf("%s entry %q has no id", nk.listPath(), want)
 		}
-		return *withID.ID, item, nil
+		return *withID.ID, nil
 	}
-	return 0, nil, errObjectGone
+	return 0, errObjectGone
 }
 
 func (r *envelopeResource[M]) naturalKeyAttrOrID() string {

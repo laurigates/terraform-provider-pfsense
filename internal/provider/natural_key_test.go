@@ -22,6 +22,11 @@ type fakeAliasBox struct {
 	listCalls int
 }
 
+// listObject is the abbreviated shape the list endpoint may return.
+func (b *fakeAliasBox) listObject(i int) map[string]any {
+	return map[string]any{"id": i, "name": b.names[i]}
+}
+
 func (b *fakeAliasBox) object(i int) map[string]any {
 	return map[string]any{"id": i, "name": b.names[i], "type": "host", "descr": "", "address": []string{}, "detail": []string{}}
 }
@@ -46,7 +51,7 @@ func (b *fakeAliasBox) handler(t *testing.T) http.Handler {
 			b.listCalls++
 			all := make([]any, len(b.names))
 			for i := range b.names {
-				all[i] = b.object(i)
+				all[i] = b.listObject(i)
 			}
 			write(http.StatusOK, all)
 		default:
@@ -105,10 +110,16 @@ func TestResolveNaturalKey(t *testing.T) {
 			if id != tc.wantID {
 				t.Errorf("id = %d, want %d", id, tc.wantID)
 			}
-			var got struct{ Name string }
+			var got struct {
+				Name string
+				Type string
+			}
 			_ = json.Unmarshal(data, &got)
 			if want := tc.live[tc.wantID]; got.Name != want {
 				t.Errorf("data name = %q, want %q", got.Name, want)
+			}
+			if got.Type != "host" {
+				t.Errorf("data type = %q, want the single-object payload (host)", got.Type)
 			}
 			if box.listCalls != tc.wantLists {
 				t.Errorf("list calls = %d, want %d", box.listCalls, tc.wantLists)

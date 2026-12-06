@@ -268,8 +268,12 @@ func (r *envelopeResource[M]) ImportState(ctx context.Context, req resource.Impo
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(nk.naturalKeyAttr()), req.ID)...)
 		return
 	}
+	expected := "a numeric pfSense object id"
+	if nk, ok := any(r.mapper).(naturalKeyMapper[M]); ok {
+		expected += fmt.Sprintf(" or a non-empty %s", nk.naturalKeyAttr())
+	}
 	resp.Diagnostics.AddError(
 		"Invalid import ID",
-		fmt.Sprintf("expected a numeric pfSense object id, got %q", req.ID),
+		fmt.Sprintf("expected %s, got %q", expected, req.ID),
 	)
 }
