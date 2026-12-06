@@ -131,12 +131,9 @@ func (r *envelopeResource[M]) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 
-	stateID := r.mapper.id(&state)
-	query := url.Values{"id": []string{strconv.FormatInt(stateID.ValueInt64(), 10)}}
-	data, err := r.client.Do(ctx, http.MethodGet, r.mapper.apiPath(), query, nil)
+	id, data, err := r.resolve(ctx, &state)
 	if err != nil {
-		var apiErr *APIError
-		if errors.As(err, &apiErr) && apiErr.Code == http.StatusNotFound {
+		if errors.Is(err, errObjectGone) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -148,12 +145,17 @@ func (r *envelopeResource[M]) Read(ctx context.Context, req resource.ReadRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if r.mapper.id(newState).IsNull() {
-		// The read-one endpoint may not echo `id`; keep the one we queried by.
-		r.mapper.setID(newState, stateID)
+	// Record the id the object was found at: the read-one endpoint may not
+	// echo it, and a keyed resource's id moves when earlier objects are deleted.
+	r.mapper.setID(newState, types.Int64Value(id))
+	// apply_immediately is provider-side config, not returned by the API. After
+	// an import it is null; fill in the schema default (true) so the first plan
+	// after an import does not show a change to it.
+	applyImmediately := r.mapper.applyImmediately(&state)
+	if applyImmediately.IsNull() || applyImmediately.IsUnknown() {
+		applyImmediately = types.BoolValue(true)
 	}
-	// apply_immediately is provider-side config, not returned by the API.
-	r.mapper.setApplyImmediately(newState, r.mapper.applyImmediately(&state))
+	r.mapper.setApplyImmediately(newState, applyImmediately)
 	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
 }
 
@@ -166,8 +168,14 @@ func (r *envelopeResource[M]) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	stateID := r.mapper.id(&state)
-	idVal := stateID.ValueInt64()
+	// Resolve the current id first: PATCH targets by id, and a stale id would
+	// overwrite whichever object now sits at that position.
+	idVal, _, err := r.resolve(ctx, &state)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating pfSense"+r.mapper.typeNameSuffix(), err.Error())
+		return
+	}
+	stateID := types.Int64Value(idVal)
 	body := r.mapper.toBody(ctx, &plan, &idVal, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
@@ -203,9 +211,17 @@ func (r *envelopeResource[M]) Delete(ctx context.Context, req resource.DeleteReq
 		return
 	}
 
-	stateID := r.mapper.id(&state)
-	query := url.Values{"id": []string{strconv.FormatInt(stateID.ValueInt64(), 10)}}
-	_, err := r.client.Do(ctx, http.MethodDelete, r.mapper.apiPath(), query, nil)
+	// Resolve the current id first, so a stale id never deletes another object.
+	id, _, err := r.resolve(ctx, &state)
+	if err != nil {
+		if errors.Is(err, errObjectGone) {
+			return // already gone
+		}
+		resp.Diagnostics.AddError("Error deleting pfSense"+r.mapper.typeNameSuffix(), err.Error())
+		return
+	}
+	query := url.Values{"id": []string{strconv.FormatInt(id, 10)}}
+	_, err = r.client.Do(ctx, http.MethodDelete, r.mapper.apiPath(), query, nil)
 	if err != nil {
 		var apiErr *APIError
 		if errors.As(err, &apiErr) && apiErr.Code == http.StatusNotFound {
@@ -239,15 +255,25 @@ func (r *envelopeResource[M]) applyIfRequested(ctx context.Context, applyImmedia
 }
 
 // ImportState imports by the pfSense object id, e.g.
-// `tofu import pfsense_firewall_alias.example 3`.
+// `tofu import pfsense_firewall_alias.example 3`, or, for resources with a
+// natural key, by that key, e.g. `tofu import pfsense_firewall_alias.example
+// web_ports`. Importing by key does not depend on the object's position.
 func (r *envelopeResource[M]) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	id, err := strconv.ParseInt(req.ID, 10, 64)
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Invalid import ID",
-			fmt.Sprintf("expected a numeric pfSense object id, got %q", req.ID),
-		)
+	if err == nil {
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 		return
 	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
+	if nk, ok := any(r.mapper).(naturalKeyMapper[M]); ok && req.ID != "" {
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(nk.naturalKeyAttr()), req.ID)...)
+		return
+	}
+	expected := "a numeric pfSense object id"
+	if nk, ok := any(r.mapper).(naturalKeyMapper[M]); ok {
+		expected += fmt.Sprintf(" or a non-empty %s", nk.naturalKeyAttr())
+	}
+	resp.Diagnostics.AddError(
+		"Invalid import ID",
+		fmt.Sprintf("expected %s, got %q", expected, req.ID),
+	)
 }

@@ -1,12 +1,14 @@
-# Firewall aliases are imported by their pfSense `id`.
+# Firewall aliases are imported by name (preferred) or by their pfSense `id`.
 #
-# CAVEAT: that id is the alias's *position* in the pfSense config array (0, 1,
-# 2, ... in list order), not a stable identifier. Deleting an alias renumbers
-# every alias after it, so an id captured earlier can later point at a different
-# alias. Look the ids up immediately before importing, and re-check them if
-# aliases are changed outside Terraform:
-#
-#   curl -sk -H "X-API-Key: $PFSENSE_API_KEY" \
-#     "$PFSENSE_HOST/api/v2/firewall/aliases" | jq '.data[] | {id, name, type}'
+# The id is the alias's *position* in the pfSense config array, so deleting an
+# alias renumbers every alias after it. The provider keys aliases on their
+# unique name: before each read, update and delete it checks that the alias at
+# the stored id still has that name and, if it moved, finds its current id.
+# Importing by name avoids depending on the position at all.
 
-terraform import pfsense_firewall_alias.web_ports 0
+terraform import pfsense_firewall_alias.web_ports web_ports
+
+# Or by the current id:
+#   curl -s -H "X-API-Key: $PFSENSE_API_KEY" \
+#     "$PFSENSE_HOST/api/v2/firewall/aliases" | jq '.data[] | {id, name, type}'
+#   terraform import pfsense_firewall_alias.web_ports 0
