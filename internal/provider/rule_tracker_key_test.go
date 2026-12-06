@@ -37,7 +37,11 @@ func (b *fakeRuleBox) handler(t *testing.T) http.Handler {
 				write(http.StatusNotFound, []any{})
 				return
 			}
-			write(http.StatusOK, map[string]any{"id": i, "tracker": b.trackers[i], "type": "pass"})
+			obj := map[string]any{"id": i, "tracker": b.trackers[i], "type": "pass"}
+			if b.trackers[i] == 0 {
+				delete(obj, "tracker") // a payload without a tracker
+			}
+			write(http.StatusOK, obj)
 		default:
 			t.Errorf("unexpected path %q", r.URL.Path)
 			write(http.StatusNotFound, []any{})
@@ -108,6 +112,19 @@ func TestResolveRuleByTracker(t *testing.T) {
 				t.Errorf("reads = %d, want %d", box.reads, tc.wantReads)
 			}
 		})
+	}
+}
+
+// A rule payload without a tracker is an error, not a mismatch: a mismatch at
+// every id would report a live rule gone and drop it from state.
+func TestResolveRuleWithoutTrackerInPayloadErrors(t *testing.T) {
+	box := &fakeRuleBox{trackers: []int64{10, 0, 30}}
+	server := httptest.NewServer(box.handler(t))
+	defer server.Close()
+
+	_, _, err := ruleResourceFor(server.URL).resolve(context.Background(), ruleState(ptr(1), ptr(20)))
+	if err == nil || errors.Is(err, errObjectGone) {
+		t.Fatalf("err = %v, want a missing-tracker error", err)
 	}
 }
 

@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -110,8 +111,10 @@ func (firewallRuleMapper) naturalKeyFromData(data json.RawMessage) (string, erro
 	if err := json.Unmarshal(data, &r); err != nil {
 		return "", fmt.Errorf("decoding firewall rule: %w", err)
 	}
+	// Without a tracker the rule cannot be told apart from the one being
+	// looked up; treating it as a mismatch could drop a live rule from state.
 	if r.Tracker == nil {
-		return "", nil
+		return "", errors.New("firewall rule response has no tracker")
 	}
 	return strconv.FormatInt(*r.Tracker, 10), nil
 }
