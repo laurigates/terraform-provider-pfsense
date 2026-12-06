@@ -20,6 +20,9 @@ import (
 type fakeAliasBox struct {
 	names     []string
 	listCalls int
+	// dropAfterList removes the first alias once the list was served,
+	// renumbering the rest between the list call and the read by id.
+	dropAfterList bool
 }
 
 // listObject is the abbreviated shape the list endpoint may return.
@@ -54,6 +57,9 @@ func (b *fakeAliasBox) handler(t *testing.T) http.Handler {
 				all[i] = b.listObject(i)
 			}
 			write(http.StatusOK, all)
+			if b.dropAfterList {
+				b.names = b.names[1:]
+			}
 		default:
 			t.Errorf("unexpected path %q", r.URL.Path)
 			write(http.StatusNotFound, []any{})
@@ -139,5 +145,16 @@ func TestResolveWithoutIDOrKey(t *testing.T) {
 	}
 	if fmt.Sprint(err) == "" {
 		t.Fatal("empty error")
+	}
+}
+
+func TestResolveDetectsRenumberingDuringLookup(t *testing.T) {
+	box := &fakeAliasBox{names: []string{"a", "b", "c"}, dropAfterList: true}
+	server := httptest.NewServer(box.handler(t))
+	defer server.Close()
+
+	_, _, err := aliasResourceFor(server.URL).resolve(context.Background(), aliasState(nil, "c"))
+	if err == nil || errors.Is(err, errObjectGone) {
+		t.Fatalf("err = %v, want a moved-while-looking-up error", err)
 	}
 }

@@ -94,5 +94,5 @@ terraform import pfsense_firewall_alias.web_ports web_ports
 # Or by the current id:
 #   curl -s -H "X-API-Key: $PFSENSE_API_KEY" \
 #     "$PFSENSE_HOST/api/v2/firewall/aliases" | jq '.data[] | {id, name, type}'
-terraform import pfsense_firewall_alias.web_ports 0
+#   terraform import pfsense_firewall_alias.web_ports 0
 ```

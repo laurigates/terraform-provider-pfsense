@@ -86,11 +86,22 @@ func (r *envelopeResource[M]) resolve(ctx context.Context, state *M) (int64, jso
 	data, err := r.client.Do(ctx, http.MethodGet, r.mapper.apiPath(),
 		url.Values{"id": []string{strconv.FormatInt(id, 10)}}, nil)
 	var apiErr *APIError
+	// The list and the read are separate requests: a concurrent change can
+	// renumber the objects in between, so a 404 here or a different key means
+	// the object moved, not that it is gone.
+	moved := fmt.Errorf("%s %q moved while it was being looked up; retry", r.naturalKeyAttrOrID(), want)
 	if errors.As(err, &apiErr) && apiErr.Code == http.StatusNotFound {
-		return 0, nil, errObjectGone
+		return 0, nil, moved
 	}
 	if err != nil {
 		return 0, nil, err
+	}
+	got, kerr := nk.naturalKeyFromData(data)
+	if kerr != nil {
+		return 0, nil, kerr
+	}
+	if got != want {
+		return 0, nil, moved
 	}
 	return id, data, nil
 }
