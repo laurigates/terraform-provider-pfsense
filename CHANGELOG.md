@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/laurigates/terraform-provider-pfsense/compare/v0.1.2...v0.1.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* **alias:** key aliases on name so a renumbered id is never overwritten ([#32](https://github.com/laurigates/terraform-provider-pfsense/issues/32)) ([404f2cc](https://github.com/laurigates/terraform-provider-pfsense/commit/404f2cc814c10cf924739c62733e69818aeb6861))
+
 ## [0.1.2](https://github.com/laurigates/terraform-provider-pfsense/compare/v0.1.1...v0.1.2) (2026-07-22)
 
 
