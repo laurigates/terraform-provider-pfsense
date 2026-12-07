@@ -53,9 +53,10 @@ host (or any hypervisor):
 
 ## Reading the production ruleset safely
 
-The production box's **list** endpoints (`GET /firewall/rules`) hang, but the
-**single-rule** endpoint works: `GET /firewall/rule?id=N` returns one rule in
-~9 s. The safe read path for the whole ruleset is to iterate the singular
-endpoint by positional id (`id=0,1,2,…` until a `404`), one request at a time —
-never the list endpoint. This is how a read-only import of the live rules is
+On REST API v2.4.3 the **list** endpoint (`GET /firewall/rules`) hung, and the
+provider read rules one at a time through `GET /firewall/rule?id=N`. On REST API
+v2.11.1 (pfSense 2.8.1) the list returns all rules in about 9 s and the provider
+uses it. A single rule takes about 1 s, so reading one at a time by positional id
+(`id=0,1,2,…` until a `404`) is still a safe way to read a ruleset on an older
+build. This is how a read-only import of the live rules is
 generated (see the import example under `examples/local/`, gitignored).

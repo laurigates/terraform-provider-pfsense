@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -31,7 +33,7 @@ var _ resourceMapper[resource_firewall_rule.FirewallRuleModel] = firewallRuleMap
 // The pfSense REST API addresses rules by their positional `id` (the config
 // array index), same as aliases. The read-only `tracker` field is pfSense's
 // stable per-rule identifier and the resource's natural key; see
-// firewallRuleMapper.scansForKey for how a moved rule is found.
+// firewallRuleMapper.naturalKeyFromData for how a moved rule is found.
 type firewallRuleAPI struct {
 	ID              *int64   `json:"id,omitempty"`
 	Type            *string  `json:"type,omitempty"`
@@ -86,14 +88,27 @@ func (firewallRuleMapper) setID(m *resource_firewall_rule.FirewallRuleModel, id 
 }
 
 // A rule's tracker survives the renumbering that deleting or reordering rules
-// causes. The rule list endpoint hangs on pfSense, so a moved rule is found by
-// reading single rules outward from the stored id rather than from the list.
+// causes, so a moved rule is found by its tracker in the list endpoint.
 var (
 	_ naturalKeyMapper[resource_firewall_rule.FirewallRuleModel] = firewallRuleMapper{}
-	_ keyScanner                                                 = firewallRuleMapper{}
+	_ importIDMapper                                             = firewallRuleMapper{}
 )
 
-func (firewallRuleMapper) scansForKey() {}
+// trackerImportPrefix marks an import id as a tracker: a tracker is numeric
+// like a positional id, so the bare number stays a positional id.
+const trackerImportPrefix = "tracker:"
+
+func (firewallRuleMapper) importAttrs(importID string) (map[string]attr.Value, error) {
+	raw, ok := strings.CutPrefix(importID, trackerImportPrefix)
+	if !ok {
+		return nil, fmt.Errorf("expected a numeric pfSense object id or %s<n>, got %q", trackerImportPrefix, importID)
+	}
+	tracker, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("expected %s<n> with a numeric tracker, got %q", trackerImportPrefix, importID)
+	}
+	return map[string]attr.Value{"tracker": types.Int64Value(tracker)}, nil
+}
 
 func (firewallRuleMapper) naturalKeyAttr() string { return "tracker" }
 
@@ -119,8 +134,7 @@ func (firewallRuleMapper) naturalKeyFromData(data json.RawMessage) (string, erro
 	return strconv.FormatInt(*r.Tracker, 10), nil
 }
 
-// listPath is unused: keyScanner mappers never read the list endpoint.
-func (firewallRuleMapper) listPath() string { return "" }
+func (firewallRuleMapper) listPath() string { return "/api/v2/firewall/rules" }
 
 func (firewallRuleMapper) applyImmediately(m *resource_firewall_rule.FirewallRuleModel) types.Bool {
 	return m.ApplyImmediately

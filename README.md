@@ -115,9 +115,9 @@ TF_CLI_CONFIG_FILE=../dev.tfrc PFSENSE_HOST=https://<box> PFSENSE_API_KEY=<key> 
    extend `generator_config.yml`, regenerate, replicate the thin CRUD layer.
    Consider extracting the generic envelope-CRUD into a shared helper first.
 4. **`id` stability strategy** — aliases key on `name` (see open question 5),
-   rules on `tracker`. Rules find a moved rule by reading single rules outward
-   from the stored id (`keyScanner`), because the rule list endpoint hangs.
-   NAT still uses positional ids.
+   rules on `tracker`. Both find a moved object by looking its key up in the
+   list endpoint. Rules import by positional id (`3`) or by tracker
+   (`tracker:<n>`). NAT still uses positional ids.
 5. **Repo/publishing wiring** — create the GitHub repo, wire up
    release-please and registry publishing.
    **Publish with fresh history**: commits before the sanitization pass
