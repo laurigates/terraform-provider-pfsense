@@ -24,6 +24,8 @@ type Client struct {
 	baseURL string
 	apiKey  string
 	http    *http.Client
+	// lists shares list-endpoint responses between natural-key lookups.
+	lists listCache
 }
 
 // NewClient builds a client for the pfSense box at baseURL (e.g.

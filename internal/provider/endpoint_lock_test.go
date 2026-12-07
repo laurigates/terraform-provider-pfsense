@@ -22,8 +22,10 @@ import (
 // renumbering the rest. Each read by id is slow, so two unserialized deletes
 // both resolve before either writes.
 type deletingAliasBox struct {
-	mu    sync.Mutex
-	names []string
+	mu        sync.Mutex
+	names     []string
+	reads     int
+	listCalls int
 }
 
 func (b *deletingAliasBox) handler() http.Handler {
@@ -44,6 +46,9 @@ func (b *deletingAliasBox) handler() http.Handler {
 			}
 			b.mu.Lock()
 			defer b.mu.Unlock()
+			if r.Method == http.MethodGet {
+				b.reads++
+			}
 			i, err := strconv.Atoi(r.URL.Query().Get("id"))
 			if err != nil || i < 0 || i >= len(b.names) {
 				write(http.StatusNotFound, []any{})
@@ -57,6 +62,7 @@ func (b *deletingAliasBox) handler() http.Handler {
 		case "/api/v2/firewall/aliases":
 			b.mu.Lock()
 			defer b.mu.Unlock()
+			b.listCalls++
 			all := make([]any, len(b.names))
 			for i := range b.names {
 				all[i] = obj(i)

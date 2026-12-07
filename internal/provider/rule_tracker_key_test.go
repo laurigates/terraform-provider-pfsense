@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -23,9 +25,25 @@ import (
 // position, so deleting or inserting rules renumbers the rest, while its
 // tracker stays. A tracker of 0 stands for a payload without a tracker.
 type fakeRuleBox struct {
+	mu        sync.Mutex
 	trackers  []int64
 	reads     int
 	listCalls int
+	// listDelay slows the list endpoint, as the real box is.
+	listDelay time.Duration
+}
+
+// set replaces the rules on the box, as a change outside the provider would.
+func (b *fakeRuleBox) set(trackers []int64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.trackers = trackers
+}
+
+func (b *fakeRuleBox) counts() (reads, lists int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.reads, b.listCalls
 }
 
 func (b *fakeRuleBox) object(i int) map[string]any {
@@ -46,6 +64,8 @@ func (b *fakeRuleBox) handler(t *testing.T) http.Handler {
 		}
 		switch r.URL.Path {
 		case "/api/v2/firewall/rule":
+			b.mu.Lock()
+			defer b.mu.Unlock()
 			b.reads++
 			i, err := strconv.Atoi(r.URL.Query().Get("id"))
 			if err != nil || i < 0 || i >= len(b.trackers) {
@@ -54,6 +74,9 @@ func (b *fakeRuleBox) handler(t *testing.T) http.Handler {
 			}
 			write(http.StatusOK, b.object(i))
 		case "/api/v2/firewall/rules":
+			time.Sleep(b.listDelay)
+			b.mu.Lock()
+			defer b.mu.Unlock()
 			b.listCalls++
 			all := make([]any, len(b.trackers))
 			for i := range b.trackers {
