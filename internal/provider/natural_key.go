@@ -80,49 +80,78 @@ func (r *envelopeResource[M]) resolve(ctx context.Context, state *M) (int64, jso
 	if want == "" {
 		return 0, nil, fmt.Errorf("resource has neither an id nor a %s to look it up by", r.naturalKeyAttrOrID())
 	}
-	id, err := r.findByKey(ctx, nk, want)
-	if err != nil {
-		return 0, nil, err
+	// The list and the read are separate requests, and the list may come from
+	// the cache: a change since it was fetched can renumber the objects, so a
+	// 404 or a different key on the read means the id moved, not that the
+	// object is gone. A cached list that disagrees is fetched again once.
+	var stale *listEntry
+	for attempt := 0; ; attempt++ {
+		id, entry, cached, err := r.findByKey(ctx, nk, want, stale)
+		var data json.RawMessage
+		moved := false
+		switch {
+		case err == nil:
+			data, moved, err = r.confirmKey(ctx, nk, id, want)
+			if err != nil {
+				return 0, nil, err
+			}
+			if !moved {
+				return id, data, nil
+			}
+		case errors.Is(err, errObjectGone):
+		default:
+			return 0, nil, err
+		}
+		if !cached || attempt > 0 {
+			if moved {
+				return 0, nil, fmt.Errorf("%s %q moved while it was being looked up; retry", r.naturalKeyAttrOrID(), want)
+			}
+			return 0, nil, errObjectGone
+		}
+		stale = entry
 	}
-	// Read the single object so the payload has the same shape as a read by id.
-	data, err := r.client.Do(ctx, http.MethodGet, r.mapper.apiPath(),
-		url.Values{"id": []string{strconv.FormatInt(id, 10)}}, nil)
-	var apiErr *APIError
-	// The list and the read are separate requests: a concurrent change can
-	// renumber the objects in between, so a 404 here or a different key means
-	// the object moved, not that it is gone.
-	moved := fmt.Errorf("%s %q moved while it was being looked up; retry", r.naturalKeyAttrOrID(), want)
-	if errors.As(err, &apiErr) && apiErr.Code == http.StatusNotFound {
-		return 0, nil, moved
-	}
-	if err != nil {
-		return 0, nil, err
-	}
-	got, kerr := nk.naturalKeyFromData(data)
-	if kerr != nil {
-		return 0, nil, kerr
-	}
-	if got != want {
-		return 0, nil, moved
-	}
-	return id, data, nil
 }
 
-// findByKey scans the list endpoint for the object whose natural key is want
-// and returns its id.
-func (r *envelopeResource[M]) findByKey(ctx context.Context, nk naturalKeyMapper[M], want string) (int64, error) {
-	list, err := r.client.Do(ctx, http.MethodGet, nk.listPath(), nil, nil)
+// confirmKey reads the object at id and reports whether it no longer has
+// natural key want (it moved) rather than failing.
+func (r *envelopeResource[M]) confirmKey(ctx context.Context, nk naturalKeyMapper[M], id int64, want string) (data json.RawMessage, moved bool, err error) {
+	// Read the single object so the payload has the same shape as a read by id.
+	data, err = r.client.Do(ctx, http.MethodGet, r.mapper.apiPath(),
+		url.Values{"id": []string{strconv.FormatInt(id, 10)}}, nil)
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && apiErr.Code == http.StatusNotFound {
+		return nil, true, nil
+	}
 	if err != nil {
-		return 0, err
+		return nil, false, err
+	}
+	got, err := nk.naturalKeyFromData(data)
+	if err != nil {
+		return nil, false, err
+	}
+	return data, got != want, nil
+}
+
+// findByKey looks want up in the list endpoint through the client's list
+// cache and returns the object's id. It returns the list entry it searched,
+// and cached when that entry was fetched before this call; stale is an entry
+// to discard first. errObjectGone means the list does not hold the key.
+func (r *envelopeResource[M]) findByKey(ctx context.Context, nk naturalKeyMapper[M], want string, stale *listEntry) (id int64, entry *listEntry, cached bool, err error) {
+	path := nk.listPath()
+	entry, cached, err = r.client.lists.get(ctx, path, stale, func(ctx context.Context) (json.RawMessage, error) {
+		return r.client.Do(ctx, http.MethodGet, path, nil, nil)
+	})
+	if err != nil {
+		return 0, nil, false, err
 	}
 	var items []json.RawMessage
-	if err := json.Unmarshal(list, &items); err != nil {
-		return 0, fmt.Errorf("decoding %s: %w", nk.listPath(), err)
+	if err := json.Unmarshal(entry.data, &items); err != nil {
+		return 0, nil, false, fmt.Errorf("decoding %s: %w", path, err)
 	}
 	for _, item := range items {
 		got, err := nk.naturalKeyFromData(item)
 		if err != nil {
-			return 0, err
+			return 0, nil, false, err
 		}
 		if got != want {
 			continue
@@ -131,11 +160,19 @@ func (r *envelopeResource[M]) findByKey(ctx context.Context, nk naturalKeyMapper
 			ID *int64 `json:"id"`
 		}
 		if err := json.Unmarshal(item, &withID); err != nil || withID.ID == nil {
-			return 0, fmt.Errorf("%s entry %q has no id", nk.listPath(), want)
+			return 0, nil, false, fmt.Errorf("%s entry %q has no id", path, want)
 		}
-		return *withID.ID, nil
+		return *withID.ID, entry, cached, nil
 	}
-	return 0, errObjectGone
+	return 0, entry, cached, errObjectGone
+}
+
+// invalidateList drops the cached list of a keyed resource after a write to
+// its endpoint.
+func (r *envelopeResource[M]) invalidateList() {
+	if nk, ok := any(r.mapper).(naturalKeyMapper[M]); ok {
+		r.client.lists.invalidate(nk.listPath())
+	}
 }
 
 // importIDMapper is implemented by naturalKeyMapper mappers that accept an

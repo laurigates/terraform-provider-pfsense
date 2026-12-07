@@ -24,13 +24,17 @@ Post-processing steps the generator cannot express from the OpenAPI spec:
    computed and keeps its state value on update, since the API never changes
    it.
 
-4. NAT port forwards: the server sets created_by, created_time, updated_by and
-   updated_time and never accepts them, but the generated schema makes them
-   optional with a "@unknown IP (API)" default for the two *_by fields. Every
-   live port forward then plans a change on import and a create fails with an
-   inconsistent result. They become pure computed; the created_* pair keeps
-   its state value on update because the API never changes it, the updated_*
-   pair is recomputed on every change.
+4. NAT port forwards and firewall rules: the server sets created_by,
+   created_time, updated_by and updated_time and never accepts them, but the
+   generated schema makes them optional with a "@unknown IP (API)" default for
+   the two *_by fields. Every live object then plans a change on import and a
+   create fails with an inconsistent result. They become pure computed; the
+   created_* pair keeps its state value on update because the API never
+   changes it, the updated_* pair is recomputed on every change.
+
+5. Firewall rules: `direction` has a static default "any", but the API returns
+   null for every non-floating rule. The default is dropped so an omitted
+   `direction` matches a live null.
 """
 
 import json
@@ -68,9 +72,55 @@ USE_STATE_FOR_UNKNOWN_INT64 = {
 }
 
 
-def patch_firewall_rule(attrs):
+USE_STATE_FOR_UNKNOWN_STRING = {
+    "custom": {
+        "imports": [
+            {
+                "path": "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+            }
+        ],
+        "schema_definition": "stringplanmodifier.UseStateForUnknown()",
+    }
+}
+
+# attribute -> (type key, whether the API never changes it after create)
+SERVER_SET_FIELDS = {
+    "created_by": ("string", True),
+    "created_time": ("int64", True),
+    "updated_by": ("string", False),
+    "updated_time": ("int64", False),
+}
+
+
+def patch_server_set_fields(resource_name, attrs):
+    """Make the server-set audit fields computed-only (NAT port forward, rule)."""
     for attr in attrs:
-        if attr["name"] == "type":
+        if attr["name"] not in SERVER_SET_FIELDS:
+            continue
+        kind, immutable = SERVER_SET_FIELDS[attr["name"]]
+        body = attr[kind]
+        if body["computed_optional_required"] != "computed":
+            body["computed_optional_required"] = "computed"
+            body.pop("default", None)
+            body.pop("validators", None)
+            print(f"{resource_name}.{attr['name']} -> computed")
+        if immutable:
+            keep = USE_STATE_FOR_UNKNOWN_STRING if kind == "string" else USE_STATE_FOR_UNKNOWN_INT64
+            mods = body.setdefault("plan_modifiers", [])
+            if keep not in mods:
+                mods.append(keep)
+                print(f"{resource_name}.{attr['name']} -> UseStateForUnknown")
+
+
+def patch_firewall_rule(attrs):
+    patch_server_set_fields("firewall_rule", attrs)
+    for attr in attrs:
+        if attr["name"] == "direction":
+            body = attr["string"]
+            if "default" in body:
+                del body["default"]
+                print("firewall_rule.direction -> no default")
+        elif attr["name"] == "type":
             for v in attr["string"].get("validators", []):
                 if v["custom"]["schema_definition"] == RULE_TYPE_ONE_OF:
                     v["custom"]["schema_definition"] = RULE_TYPE_ONE_OF_READ
@@ -90,45 +140,6 @@ def patch_firewall_rule(attrs):
                 print("firewall_rule.tracker -> UseStateForUnknown")
 
 
-USE_STATE_FOR_UNKNOWN_STRING = {
-    "custom": {
-        "imports": [
-            {
-                "path": "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
-            }
-        ],
-        "schema_definition": "stringplanmodifier.UseStateForUnknown()",
-    }
-}
-
-# attribute -> (type key, whether the API never changes it after create)
-PORT_FORWARD_SERVER_SET = {
-    "created_by": ("string", True),
-    "created_time": ("int64", True),
-    "updated_by": ("string", False),
-    "updated_time": ("int64", False),
-}
-
-
-def patch_nat_port_forward(attrs):
-    for attr in attrs:
-        if attr["name"] not in PORT_FORWARD_SERVER_SET:
-            continue
-        kind, immutable = PORT_FORWARD_SERVER_SET[attr["name"]]
-        body = attr[kind]
-        if body["computed_optional_required"] != "computed":
-            body["computed_optional_required"] = "computed"
-            body.pop("default", None)
-            body.pop("validators", None)
-            print(f"firewall_nat_port_forward.{attr['name']} -> computed")
-        if immutable:
-            keep = USE_STATE_FOR_UNKNOWN_STRING if kind == "string" else USE_STATE_FOR_UNKNOWN_INT64
-            mods = body.setdefault("plan_modifiers", [])
-            if keep not in mods:
-                mods.append(keep)
-                print(f"firewall_nat_port_forward.{attr['name']} -> UseStateForUnknown")
-
-
 def main():
     spec = json.loads(SPEC.read_text())
     for resource in spec.get("resources", []):
@@ -136,7 +147,7 @@ def main():
         if resource["name"] == "firewall_rule":
             patch_firewall_rule(attrs)
         elif resource["name"] == "firewall_nat_port_forward":
-            patch_nat_port_forward(attrs)
+            patch_server_set_fields("firewall_nat_port_forward", attrs)
 
         for attr in attrs:
             if attr["name"] != "id":
