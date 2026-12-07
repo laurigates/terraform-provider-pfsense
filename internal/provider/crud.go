@@ -277,22 +277,35 @@ func (r *envelopeResource[M]) applyIfRequested(ctx context.Context, applyImmedia
 }
 
 // ImportState imports by the pfSense object id, e.g.
-// `tofu import pfsense_firewall_alias.example 3`, or, for resources with a
-// natural key, by that key, e.g. `tofu import pfsense_firewall_alias.example
-// web_ports`. Importing by key does not depend on the object's position.
+// `tofu import pfsense_firewall_alias.example 3`. A mapper implementing
+// importIDMapper also accepts its own import ids (a rule's `tracker:<n>`);
+// any other natural-key mapper accepts the bare key, e.g. `tofu import
+// pfsense_firewall_alias.example web_ports`. Importing by key does not depend
+// on the object's position.
 func (r *envelopeResource[M]) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	id, err := strconv.ParseInt(req.ID, 10, 64)
 	if err == nil {
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 		return
 	}
-	_, scans := any(r.mapper).(keyScanner)
-	if nk, ok := any(r.mapper).(naturalKeyMapper[M]); ok && !scans && req.ID != "" {
+	if im, ok := any(r.mapper).(importIDMapper); ok {
+		attrs, err := im.importAttrs(req.ID)
+		if err != nil {
+			resp.Diagnostics.AddError("Invalid import ID", err.Error())
+			return
+		}
+		for name, v := range attrs {
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(name), v)...)
+		}
+		return
+	}
+	nk, keyed := any(r.mapper).(naturalKeyMapper[M])
+	if keyed && req.ID != "" {
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(nk.naturalKeyAttr()), req.ID)...)
 		return
 	}
 	expected := "a numeric pfSense object id"
-	if nk, ok := any(r.mapper).(naturalKeyMapper[M]); ok && !scans {
+	if keyed {
 		expected += fmt.Sprintf(" or a non-empty %s", nk.naturalKeyAttr())
 	}
 	resp.Diagnostics.AddError(

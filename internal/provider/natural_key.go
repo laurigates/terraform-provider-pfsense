@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -50,7 +51,6 @@ func (r *envelopeResource[M]) resolve(ctx context.Context, state *M) (int64, jso
 	}
 
 	hasID := !stateID.IsNull() && !stateID.IsUnknown()
-	storedGone := false
 	if hasID {
 		id := stateID.ValueInt64()
 		data, err := r.client.Do(ctx, http.MethodGet, r.mapper.apiPath(),
@@ -72,7 +72,6 @@ func (r *envelopeResource[M]) resolve(ctx context.Context, state *M) (int64, jso
 			if want == "" {
 				return 0, nil, errObjectGone
 			}
-			storedGone = true
 		default:
 			return 0, nil, err
 		}
@@ -80,12 +79,6 @@ func (r *envelopeResource[M]) resolve(ctx context.Context, state *M) (int64, jso
 
 	if want == "" {
 		return 0, nil, fmt.Errorf("resource has neither an id nor a %s to look it up by", r.naturalKeyAttrOrID())
-	}
-	if _, scan := any(r.mapper).(keyScanner); scan {
-		if !hasID {
-			return 0, nil, fmt.Errorf("a %s is looked up from the stored id; import by the numeric id", nk.naturalKeyAttr())
-		}
-		return r.scanForKey(ctx, nk, stateID.ValueInt64(), storedGone, want)
 	}
 	id, err := r.findByKey(ctx, nk, want)
 	if err != nil {
@@ -145,55 +138,14 @@ func (r *envelopeResource[M]) findByKey(ctx context.Context, nk naturalKeyMapper
 	return 0, errObjectGone
 }
 
-// keyScanner marks a keyed mapper whose list endpoint cannot be used: on
-// pfSense the firewall rule list hangs, with or without a query filter. Its
-// key is looked up by reading single objects outward from the stored id, and
-// it is imported by numeric id only.
-type keyScanner interface {
-	scansForKey()
-}
-
-// scanForKey reads objects at start-1, start+1, start-2, start+2, … until one
-// has key want or both directions run out. Deleting or inserting a few objects
-// shifts an object by a few positions, so the scan usually ends within a few
-// reads. The downward scan runs out below id 0, the upward one at the first
-// 404 above start; startGone means start itself returned 404.
-func (r *envelopeResource[M]) scanForKey(ctx context.Context, nk naturalKeyMapper[M], start int64, startGone bool, want string) (int64, json.RawMessage, error) {
-	downDone, upDone := false, startGone
-	for d := int64(1); !downDone || !upDone; d++ {
-		for _, id := range []int64{start - d, start + d} {
-			below := id < start
-			if (below && downDone) || (!below && upDone) {
-				continue
-			}
-			if id < 0 {
-				downDone = true
-				continue
-			}
-			data, err := r.client.Do(ctx, http.MethodGet, r.mapper.apiPath(),
-				url.Values{"id": []string{strconv.FormatInt(id, 10)}}, nil)
-			var apiErr *APIError
-			if errors.As(err, &apiErr) && apiErr.Code == http.StatusNotFound {
-				// Below start, a 404 means start is past the end of a
-				// shrunken array; keep scanning down.
-				if !below {
-					upDone = true
-				}
-				continue
-			}
-			if err != nil {
-				return 0, nil, err
-			}
-			got, err := nk.naturalKeyFromData(data)
-			if err != nil {
-				return 0, nil, err
-			}
-			if got == want {
-				return id, data, nil
-			}
-		}
-	}
-	return 0, nil, errObjectGone
+// importIDMapper is implemented by naturalKeyMapper mappers that accept an
+// import id beyond the numeric object id and the bare natural key. A rule's
+// tracker is numeric, so it cannot be told from a positional id without a
+// prefix.
+type importIDMapper interface {
+	// importAttrs turns an import id that is not a numeric object id into the
+	// state attributes it identifies the object by.
+	importAttrs(importID string) (map[string]attr.Value, error)
 }
 
 func (r *envelopeResource[M]) naturalKeyAttrOrID() string {
