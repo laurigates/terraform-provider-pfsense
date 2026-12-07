@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"sync"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -168,6 +169,9 @@ func (r *envelopeResource[M]) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
+	unlock := lockEndpoint(r.mapper.apiPath())
+	defer unlock()
+
 	// Resolve the current id first: PATCH targets by id, and a stale id would
 	// overwrite whichever object now sits at that position.
 	idVal, _, err := r.resolve(ctx, &state)
@@ -211,6 +215,9 @@ func (r *envelopeResource[M]) Delete(ctx context.Context, req resource.DeleteReq
 		return
 	}
 
+	unlock := lockEndpoint(r.mapper.apiPath())
+	defer unlock()
+
 	// Resolve the current id first, so a stale id never deletes another object.
 	id, _, err := r.resolve(ctx, &state)
 	if err != nil {
@@ -234,6 +241,21 @@ func (r *envelopeResource[M]) Delete(ctx context.Context, req resource.DeleteReq
 	if err := r.applyIfRequested(ctx, r.mapper.applyImmediately(&state)); err != nil {
 		resp.Diagnostics.AddError("Error applying pfSense"+r.mapper.typeNameSuffix()+" deletion", err.Error())
 	}
+}
+
+// endpointLocks holds one mutex per object endpoint. Tofu runs resources in
+// parallel, and a delete renumbers every later object, so another resource's
+// update or delete could resolve an id and then write to it after it moved.
+// Update and Delete hold the lock from resolve until the write is applied.
+// The map is package-level because the framework may build a new resource
+// value per request. Changes made outside the provider are not covered.
+var endpointLocks sync.Map
+
+func lockEndpoint(apiPath string) (unlock func()) {
+	v, _ := endpointLocks.LoadOrStore(apiPath, &sync.Mutex{})
+	mu := v.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
 }
 
 // applyIfRequested applies staged pfSense changes when apply_immediately is
@@ -264,12 +286,13 @@ func (r *envelopeResource[M]) ImportState(ctx context.Context, req resource.Impo
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), id)...)
 		return
 	}
-	if nk, ok := any(r.mapper).(naturalKeyMapper[M]); ok && req.ID != "" {
+	_, scans := any(r.mapper).(keyScanner)
+	if nk, ok := any(r.mapper).(naturalKeyMapper[M]); ok && !scans && req.ID != "" {
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(nk.naturalKeyAttr()), req.ID)...)
 		return
 	}
 	expected := "a numeric pfSense object id"
-	if nk, ok := any(r.mapper).(naturalKeyMapper[M]); ok {
+	if nk, ok := any(r.mapper).(naturalKeyMapper[M]); ok && !scans {
 		expected += fmt.Sprintf(" or a non-empty %s", nk.naturalKeyAttr())
 	}
 	resp.Diagnostics.AddError(

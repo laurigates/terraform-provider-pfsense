@@ -3,6 +3,9 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -27,10 +30,8 @@ var _ resourceMapper[resource_firewall_rule.FirewallRuleModel] = firewallRuleMap
 //
 // The pfSense REST API addresses rules by their positional `id` (the config
 // array index), same as aliases. The read-only `tracker` field is pfSense's
-// stable per-rule identifier, surfaced here as a computed attribute; the
-// tracker-based stable-identity read path (resolve tracker -> current id via
-// the /firewall/rules list endpoint) is deferred until that list endpoint's
-// production hang is diagnosed on the test VM — see the acceptance-testing doc.
+// stable per-rule identifier and the resource's natural key; see
+// firewallRuleMapper.scansForKey for how a moved rule is found.
 type firewallRuleAPI struct {
 	ID              *int64   `json:"id,omitempty"`
 	Type            *string  `json:"type,omitempty"`
@@ -83,6 +84,43 @@ func (firewallRuleMapper) id(m *resource_firewall_rule.FirewallRuleModel) types.
 func (firewallRuleMapper) setID(m *resource_firewall_rule.FirewallRuleModel, id types.Int64) {
 	m.Id = id
 }
+
+// A rule's tracker survives the renumbering that deleting or reordering rules
+// causes. The rule list endpoint hangs on pfSense, so a moved rule is found by
+// reading single rules outward from the stored id rather than from the list.
+var (
+	_ naturalKeyMapper[resource_firewall_rule.FirewallRuleModel] = firewallRuleMapper{}
+	_ keyScanner                                                 = firewallRuleMapper{}
+)
+
+func (firewallRuleMapper) scansForKey() {}
+
+func (firewallRuleMapper) naturalKeyAttr() string { return "tracker" }
+
+func (firewallRuleMapper) naturalKey(m *resource_firewall_rule.FirewallRuleModel) types.String {
+	if m.Tracker.IsNull() || m.Tracker.IsUnknown() {
+		return types.StringNull()
+	}
+	return types.StringValue(strconv.FormatInt(m.Tracker.ValueInt64(), 10))
+}
+
+func (firewallRuleMapper) naturalKeyFromData(data json.RawMessage) (string, error) {
+	var r struct {
+		Tracker *int64 `json:"tracker"`
+	}
+	if err := json.Unmarshal(data, &r); err != nil {
+		return "", fmt.Errorf("decoding firewall rule: %w", err)
+	}
+	// Without a tracker the rule cannot be told apart from the one being
+	// looked up; treating it as a mismatch could drop a live rule from state.
+	if r.Tracker == nil {
+		return "", errors.New("firewall rule response has no tracker")
+	}
+	return strconv.FormatInt(*r.Tracker, 10), nil
+}
+
+// listPath is unused: keyScanner mappers never read the list endpoint.
+func (firewallRuleMapper) listPath() string { return "" }
 
 func (firewallRuleMapper) applyImmediately(m *resource_firewall_rule.FirewallRuleModel) types.Bool {
 	return m.ApplyImmediately

@@ -113,9 +113,10 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# Firewall rules are imported by their pfSense object id, which is the rule's
-# position (index) in the config array — not the stable `tracker` value.
-# Deleting a rule outside Terraform renumbers every rule after it, so re-check
-# the id (GET /api/v2/firewall/rules) immediately before importing.
+# Firewall rules are imported by their pfSense object id, the rule's position
+# (index) in the config array. Read the id with GET /api/v2/firewall/rule?id=N;
+# the rule list endpoint hangs on some pfSense builds. After import the
+# resource keys on the rule's stable `tracker`, so a later renumbering finds
+# the rule by scanning single rules outward from the stored id.
 terraform import pfsense_firewall_rule.allow_web 3
 ```
