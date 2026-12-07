@@ -48,3 +48,19 @@ func TestFirewallRuleTrackerKeepsState(t *testing.T) {
 		t.Errorf("tracker Computed=%v Optional=%v Required=%v, want computed only", attr.Computed, attr.Optional, attr.Required)
 	}
 }
+
+func TestFirewallRuleServerSetFields(t *testing.T) {
+	assertServerSetFields(t, resource_firewall_rule.FirewallRuleResourceSchema(context.Background()).Attributes)
+}
+
+// The API returns direction null for every non-floating rule, so a default
+// would plan a change on each imported rule.
+func TestFirewallRuleDirectionHasNoDefault(t *testing.T) {
+	attr := resource_firewall_rule.FirewallRuleResourceSchema(context.Background()).Attributes["direction"].(rschema.StringAttribute)
+	if attr.Default != nil {
+		t.Error("direction has a default; an omitted direction must match a live null")
+	}
+	if !attr.Optional || !attr.Computed {
+		t.Errorf("direction Optional=%v Computed=%v, want optional and computed", attr.Optional, attr.Computed)
+	}
+}

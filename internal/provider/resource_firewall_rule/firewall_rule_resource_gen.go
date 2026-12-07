@@ -4,13 +4,13 @@ package resource_firewall_rule
 
 import (
 	"context"
-	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -43,22 +43,19 @@ func FirewallRuleResourceSchema(ctx context.Context) schema.Schema {
 				},
 			},
 			"created_by": schema.StringAttribute{
-				Optional:            true,
 				Computed:            true,
 				Description:         "The username and IP of the user who originally created this firewall rule.<br>",
 				MarkdownDescription: "The username and IP of the user who originally created this firewall rule.<br>",
-				Validators: []validator.String{
-					stringvalidator.LengthBetween(0, 1024),
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
 				},
-				Default: stringdefault.StaticString("@unknown IP (API)"),
 			},
 			"created_time": schema.Int64Attribute{
-				Optional:            true,
 				Computed:            true,
 				Description:         "The unix timestamp of when this firewall rule was original created.<br>",
 				MarkdownDescription: "The unix timestamp of when this firewall rule was original created.<br>",
-				Validators: []validator.Int64{
-					int64validator.Between(0, 99999999999999),
+				PlanModifiers: []planmodifier.Int64{
+					int64planmodifier.UseStateForUnknown(),
 				},
 			},
 			"defaultqueue": schema.StringAttribute{
@@ -103,7 +100,6 @@ func FirewallRuleResourceSchema(ctx context.Context) schema.Schema {
 					),
 					stringvalidator.LengthBetween(0, 1024),
 				},
-				Default: stringdefault.StaticString("any"),
 			},
 			"disabled": schema.BoolAttribute{
 				Optional:            true,
@@ -308,23 +304,14 @@ func FirewallRuleResourceSchema(ctx context.Context) schema.Schema {
 				},
 			},
 			"updated_by": schema.StringAttribute{
-				Optional:            true,
 				Computed:            true,
 				Description:         "The username and IP of the user who last updated this firewall rule.<br>",
 				MarkdownDescription: "The username and IP of the user who last updated this firewall rule.<br>",
-				Validators: []validator.String{
-					stringvalidator.LengthBetween(0, 1024),
-				},
-				Default: stringdefault.StaticString("@unknown IP (API)"),
 			},
 			"updated_time": schema.Int64Attribute{
-				Optional:            true,
 				Computed:            true,
 				Description:         "The unix timestamp of when this firewall rule was original created.<br>",
 				MarkdownDescription: "The unix timestamp of when this firewall rule was original created.<br>",
-				Validators: []validator.Int64{
-					int64validator.Between(0, 99999999999999),
-				},
 			},
 		},
 	}
