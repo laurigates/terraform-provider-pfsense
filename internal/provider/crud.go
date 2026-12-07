@@ -104,6 +104,7 @@ func (r *envelopeResource[M]) Create(ctx context.Context, req resource.CreateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	defer r.invalidateList()
 
 	data, err := r.client.Do(ctx, http.MethodPost, r.mapper.apiPath(), nil, body)
 	if err != nil {
@@ -171,6 +172,7 @@ func (r *envelopeResource[M]) Update(ctx context.Context, req resource.UpdateReq
 
 	unlock := lockEndpoint(r.mapper.apiPath())
 	defer unlock()
+	defer r.invalidateList()
 
 	// Resolve the current id first: PATCH targets by id, and a stale id would
 	// overwrite whichever object now sits at that position.
@@ -217,6 +219,7 @@ func (r *envelopeResource[M]) Delete(ctx context.Context, req resource.DeleteReq
 
 	unlock := lockEndpoint(r.mapper.apiPath())
 	defer unlock()
+	defer r.invalidateList()
 
 	// Resolve the current id first, so a stale id never deletes another object.
 	id, _, err := r.resolve(ctx, &state)
