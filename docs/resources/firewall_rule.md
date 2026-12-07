@@ -75,8 +75,6 @@ resource "pfsense_firewall_rule" "block_guest_to_lan" {
 - `ackqueue` (String) The name of the traffic shaper queue to assume as the ACK queue for ACK traffic matching this rule.<br>
 - `apply_immediately` (Boolean) Whether to apply the staged change to the running firewall immediately after this resource is created, updated, or deleted. Defaults to true. Set to false to batch multiple changes and apply them separately.
 - `associated_rule_id` (String) The internal rule ID for the NAT rule associated with this rule.<br>
-- `created_by` (String) The username and IP of the user who originally created this firewall rule.<br>
-- `created_time` (Number) The unix timestamp of when this firewall rule was original created.<br>
 - `defaultqueue` (String) The name of the traffic shaper queue to assume as the default queue for traffic matching this rule.<br>
 - `descr` (String) A description detailing the purpose or justification of this firewall rule.<br>
 - `destination_port` (String) The destination port this rule applies to. Set to `null` to allow any destination port. Valid options are: a TCP/UDP port number, a TCP/UDP port range separated by `:`, an existing port type firewall alias<br><br>This field is only available when the following conditions are met:<br>- `protocol` must be one of [ tcp, udp, tcp/udp ]<br>
@@ -98,13 +96,15 @@ resource "pfsense_firewall_rule" "block_guest_to_lan" {
 - `tcp_flags_any` (Boolean) Allow any TCP flags.<br>
 - `tcp_flags_out_of` (List of String) The TCP flags that can be set for this rule to match.<br><br>This field is only available when the following conditions are met:<br>- `tcp_flags_any` must be equal to `false`<br>
 - `tcp_flags_set` (List of String) The TCP flags that must be set for this rule to match.<br><br>This field is only available when the following conditions are met:<br>- `tcp_flags_any` must be equal to `false`<br>
-- `updated_by` (String) The username and IP of the user who last updated this firewall rule.<br>
-- `updated_time` (Number) The unix timestamp of when this firewall rule was original created.<br>
 
 ### Read-Only
 
+- `created_by` (String) The username and IP of the user who originally created this firewall rule.<br>
+- `created_time` (Number) The unix timestamp of when this firewall rule was original created.<br>
 - `id` (Number) The ID of the object to target.
 - `tracker` (Number) The internal tracking ID for this firewall rule.<br>
+- `updated_by` (String) The username and IP of the user who last updated this firewall rule.<br>
+- `updated_time` (Number) The unix timestamp of when this firewall rule was original created.<br>
 
 ## Import
 

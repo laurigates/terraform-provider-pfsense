@@ -1005,20 +1005,17 @@
           {
             "name": "created_by",
             "string": {
-              "computed_optional_required": "computed_optional",
-              "default": {
-                "static": "@unknown IP (API)"
-              },
+              "computed_optional_required": "computed",
               "description": "The username and IP of the user who originally created this firewall rule.<br>",
-              "validators": [
+              "plan_modifiers": [
                 {
                   "custom": {
                     "imports": [
                       {
-                        "path": "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+                        "path": "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
                       }
                     ],
-                    "schema_definition": "stringvalidator.LengthBetween(0, 1024)"
+                    "schema_definition": "stringplanmodifier.UseStateForUnknown()"
                   }
                 }
               ]
@@ -1027,17 +1024,17 @@
           {
             "name": "created_time",
             "int64": {
-              "computed_optional_required": "computed_optional",
+              "computed_optional_required": "computed",
               "description": "The unix timestamp of when this firewall rule was original created.<br>",
-              "validators": [
+              "plan_modifiers": [
                 {
                   "custom": {
                     "imports": [
                       {
-                        "path": "github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+                        "path": "github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
                       }
                     ],
-                    "schema_definition": "int64validator.Between(0, 99999999999999)"
+                    "schema_definition": "int64planmodifier.UseStateForUnknown()"
                   }
                 }
               ]
@@ -1099,9 +1096,6 @@
             "name": "direction",
             "string": {
               "computed_optional_required": "computed_optional",
-              "default": {
-                "static": "any"
-              },
               "description": "The direction of traffic this firewall rule applies to. This field only applies to floating firewall rules.<br><br>This field is only available when the following conditions are met:<br>- `floating` must be equal to `true`<br>",
               "validators": [
                 {
@@ -1488,42 +1482,15 @@
           {
             "name": "updated_by",
             "string": {
-              "computed_optional_required": "computed_optional",
-              "default": {
-                "static": "@unknown IP (API)"
-              },
-              "description": "The username and IP of the user who last updated this firewall rule.<br>",
-              "validators": [
-                {
-                  "custom": {
-                    "imports": [
-                      {
-                        "path": "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
-                      }
-                    ],
-                    "schema_definition": "stringvalidator.LengthBetween(0, 1024)"
-                  }
-                }
-              ]
+              "computed_optional_required": "computed",
+              "description": "The username and IP of the user who last updated this firewall rule.<br>"
             }
           },
           {
             "name": "updated_time",
             "int64": {
-              "computed_optional_required": "computed_optional",
-              "description": "The unix timestamp of when this firewall rule was original created.<br>",
-              "validators": [
-                {
-                  "custom": {
-                    "imports": [
-                      {
-                        "path": "github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
-                      }
-                    ],
-                    "schema_definition": "int64validator.Between(0, 99999999999999)"
-                  }
-                }
-              ]
+              "computed_optional_required": "computed",
+              "description": "The unix timestamp of when this firewall rule was original created.<br>"
             }
           },
           {
