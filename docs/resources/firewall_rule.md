@@ -67,7 +67,6 @@ resource "pfsense_firewall_rule" "block_guest_to_lan" {
 
 - `destination` (String) The destination address this rule applies to. Valid value options are: an existing interface, an IP address, a subnet CIDR, an existing alias, `any`, `(self)`, `l2tp`, `pppoe`. The context of this address can be inverted by prefixing the value with `!`. For interface values, the `:ip`  modifier can be appended to the value to use the interface's IP address instead of its entire subnet.<br>
 - `interface` (List of String) The interface where packets must originate to match this rule.<br>
-- `ipprotocol` (String) The IP version(s) this rule applies to.<br>
 - `source` (String) The source address this rule applies to. Valid value options are: an existing interface, an IP address, a subnet CIDR, an existing alias, `any`, `(self)`, `l2tp`, `pppoe`. The context of this address can be inverted by prefixing the value with `!`. For interface values, the `:ip`  modifier can be appended to the value to use the interface's IP address instead of its entire subnet.<br>
 - `type` (String) The action to take against traffic that matches this rule.<br>
 
@@ -87,6 +86,7 @@ resource "pfsense_firewall_rule" "block_guest_to_lan" {
 - `floating` (Boolean) Mark this rule as a floating firewall rule.<br>
 - `gateway` (String) The gateway traffic matching this rule will be routed to. Set to `null` to use default.<br>
 - `icmptype` (List of String) Th ICMP subtypes this rule applies to. This field is only applicable when `ipprotocol` is `inet` and `protocol` is `icmp`.<br><br>This field is only available when the following conditions are met:<br>- `protocol` must be equal to `'icmp'`<br>
+- `ipprotocol` (String) The IP version(s) this rule applies to.<br>
 - `log` (Boolean) Enable or disable logging of traffic that matches this rule.<br>
 - `pdnpipe` (String) The name of the traffic shaper limiter pipe or queue to use for outgoing traffic.<br>
 - `protocol` (String) The IP/transport protocol this rule should match.<br>
@@ -98,13 +98,13 @@ resource "pfsense_firewall_rule" "block_guest_to_lan" {
 - `tcp_flags_any` (Boolean) Allow any TCP flags.<br>
 - `tcp_flags_out_of` (List of String) The TCP flags that can be set for this rule to match.<br><br>This field is only available when the following conditions are met:<br>- `tcp_flags_any` must be equal to `false`<br>
 - `tcp_flags_set` (List of String) The TCP flags that must be set for this rule to match.<br><br>This field is only available when the following conditions are met:<br>- `tcp_flags_any` must be equal to `false`<br>
-- `tracker` (Number) The internal tracking ID for this firewall rule.<br>
 - `updated_by` (String) The username and IP of the user who last updated this firewall rule.<br>
 - `updated_time` (Number) The unix timestamp of when this firewall rule was original created.<br>
 
 ### Read-Only
 
 - `id` (Number) The ID of the object to target.
+- `tracker` (Number) The internal tracking ID for this firewall rule.<br>
 
 ## Import
 
