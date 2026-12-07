@@ -23,6 +23,14 @@ Post-processing steps the generator cannot express from the OpenAPI spec:
    `tracker` is pfSense's identifier, never user-set: it becomes pure
    computed and keeps its state value on update, since the API never changes
    it.
+
+4. NAT port forwards: the server sets created_by, created_time, updated_by and
+   updated_time and never accepts them, but the generated schema makes them
+   optional with a "@unknown IP (API)" default for the two *_by fields. Every
+   live port forward then plans a change on import and a create fails with an
+   inconsistent result. They become pure computed; the created_* pair keeps
+   its state value on update because the API never changes it, the updated_*
+   pair is recomputed on every change.
 """
 
 import json
@@ -82,12 +90,53 @@ def patch_firewall_rule(attrs):
                 print("firewall_rule.tracker -> UseStateForUnknown")
 
 
+USE_STATE_FOR_UNKNOWN_STRING = {
+    "custom": {
+        "imports": [
+            {
+                "path": "github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+            }
+        ],
+        "schema_definition": "stringplanmodifier.UseStateForUnknown()",
+    }
+}
+
+# attribute -> (type key, whether the API never changes it after create)
+PORT_FORWARD_SERVER_SET = {
+    "created_by": ("string", True),
+    "created_time": ("int64", True),
+    "updated_by": ("string", False),
+    "updated_time": ("int64", False),
+}
+
+
+def patch_nat_port_forward(attrs):
+    for attr in attrs:
+        if attr["name"] not in PORT_FORWARD_SERVER_SET:
+            continue
+        kind, immutable = PORT_FORWARD_SERVER_SET[attr["name"]]
+        body = attr[kind]
+        if body["computed_optional_required"] != "computed":
+            body["computed_optional_required"] = "computed"
+            body.pop("default", None)
+            body.pop("validators", None)
+            print(f"firewall_nat_port_forward.{attr['name']} -> computed")
+        if immutable:
+            keep = USE_STATE_FOR_UNKNOWN_STRING if kind == "string" else USE_STATE_FOR_UNKNOWN_INT64
+            mods = body.setdefault("plan_modifiers", [])
+            if keep not in mods:
+                mods.append(keep)
+                print(f"firewall_nat_port_forward.{attr['name']} -> UseStateForUnknown")
+
+
 def main():
     spec = json.loads(SPEC.read_text())
     for resource in spec.get("resources", []):
         attrs = resource["schema"]["attributes"]
         if resource["name"] == "firewall_rule":
             patch_firewall_rule(attrs)
+        elif resource["name"] == "firewall_nat_port_forward":
+            patch_nat_port_forward(attrs)
 
         for attr in attrs:
             if attr["name"] != "id":

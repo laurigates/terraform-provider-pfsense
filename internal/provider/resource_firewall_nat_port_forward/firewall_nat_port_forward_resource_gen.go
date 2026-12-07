@@ -4,10 +4,12 @@ package resource_firewall_nat_port_forward
 
 import (
 	"context"
-	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -31,22 +33,19 @@ func FirewallNatPortForwardResourceSchema(ctx context.Context) schema.Schema {
 				MarkdownDescription: "The associated firewall rule mode. Use an empty string to require a separate firewall rule to be created to pass traffic matching this port forward rule. Use `new` to create a new associated firewall rule to pass traffic matching this port forward rule. Use `pass` to automatically pass traffic matching this port forward rule without the need for a firewall rule.   Otherwise, you can specify the `associated_rule_id` of an existing firewall rule to associate with this port forward rule.<br>",
 			},
 			"created_by": schema.StringAttribute{
-				Optional:            true,
 				Computed:            true,
 				Description:         "The username and IP of the user who originally created this port forward rule.<br>",
 				MarkdownDescription: "The username and IP of the user who originally created this port forward rule.<br>",
-				Validators: []validator.String{
-					stringvalidator.LengthBetween(0, 1024),
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
 				},
-				Default: stringdefault.StaticString("@unknown IP (API)"),
 			},
 			"created_time": schema.Int64Attribute{
-				Optional:            true,
 				Computed:            true,
 				Description:         "The unix timestamp of when this port forward rule was original created.<br>",
 				MarkdownDescription: "The unix timestamp of when this port forward rule was original created.<br>",
-				Validators: []validator.Int64{
-					int64validator.Between(0, 99999999999999),
+				PlanModifiers: []planmodifier.Int64{
+					int64planmodifier.UseStateForUnknown(),
 				},
 			},
 			"descr": schema.StringAttribute{
@@ -181,23 +180,14 @@ func FirewallNatPortForwardResourceSchema(ctx context.Context) schema.Schema {
 				},
 			},
 			"updated_by": schema.StringAttribute{
-				Optional:            true,
 				Computed:            true,
 				Description:         "The username and IP of the user who last updated this port forward rule.<br>",
 				MarkdownDescription: "The username and IP of the user who last updated this port forward rule.<br>",
-				Validators: []validator.String{
-					stringvalidator.LengthBetween(0, 1024),
-				},
-				Default: stringdefault.StaticString("@unknown IP (API)"),
 			},
 			"updated_time": schema.Int64Attribute{
-				Optional:            true,
 				Computed:            true,
 				Description:         "The unix timestamp of when this port forward rule was original created.<br>",
 				MarkdownDescription: "The unix timestamp of when this port forward rule was original created.<br>",
-				Validators: []validator.Int64{
-					int64validator.Between(0, 99999999999999),
-				},
 			},
 		},
 	}
