@@ -48,8 +48,6 @@ resource "pfsense_firewall_nat_port_forward" "https_to_web" {
 
 - `apply_immediately` (Boolean) Whether to apply the staged change to the running firewall immediately after this resource is created, updated, or deleted. Defaults to true. Set to false to batch multiple changes and apply them separately.
 - `associated_rule_id` (String) The associated firewall rule mode. Use an empty string to require a separate firewall rule to be created to pass traffic matching this port forward rule. Use `new` to create a new associated firewall rule to pass traffic matching this port forward rule. Use `pass` to automatically pass traffic matching this port forward rule without the need for a firewall rule.   Otherwise, you can specify the `associated_rule_id` of an existing firewall rule to associate with this port forward rule.<br>
-- `created_by` (String) The username and IP of the user who originally created this port forward rule.<br>
-- `created_time` (Number) The unix timestamp of when this port forward rule was original created.<br>
 - `descr` (String) A description for this port forward rule.<br>
 - `destination_port` (String) The destination port this port forward rule applies to. Set to `null` to allow any destination port. Valid options are: a TCP/UDP port number, a TCP/UDP port range separated by `:`, an existing port type firewall alias<br><br>This field is only available when the following conditions are met:<br>- `protocol` must be one of [ tcp, udp, tcp/udp ]<br>
 - `disabled` (Boolean) Disables this port forward rule.<br>
@@ -58,12 +56,14 @@ resource "pfsense_firewall_nat_port_forward" "https_to_web" {
 - `nordr` (Boolean) Disables redirection for traffic matching this rule.<br>
 - `nosync` (Boolean) Prevents this port forward rule from being synced to non-primary CARP members.<br>
 - `source_port` (String) The source port this port forward rule applies to. Set to `null` to allow any source port. Valid options are: a TCP/UDP port number, a TCP/UDP port range separated by `:`, an existing port type firewall alias<br><br>This field is only available when the following conditions are met:<br>- `protocol` must be one of [ tcp, udp, tcp/udp ]<br>
-- `updated_by` (String) The username and IP of the user who last updated this port forward rule.<br>
-- `updated_time` (Number) The unix timestamp of when this port forward rule was original created.<br>
 
 ### Read-Only
 
+- `created_by` (String) The username and IP of the user who originally created this port forward rule.<br>
+- `created_time` (Number) The unix timestamp of when this port forward rule was original created.<br>
 - `id` (Number) The ID of the object to target.
+- `updated_by` (String) The username and IP of the user who last updated this port forward rule.<br>
+- `updated_time` (Number) The unix timestamp of when this port forward rule was original created.<br>
 
 ## Import
 
@@ -72,8 +72,22 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# NAT port forward rules are addressed by their position (0-based index) in
-# pfSense's port forward list — the same order shown under Firewall > NAT >
-# Port Forward.
-terraform import pfsense_firewall_nat_port_forward.https_to_web 0
+# Port forwards are imported by their associated_rule_id (preferred) or by
+# their pfSense `id`.
+#
+# The id is the port forward's *position* in the pfSense config array, so
+# deleting a port forward renumbers every one after it. The provider keys a
+# port forward on its generated associated_rule_id: before each read, update
+# and delete it checks that the port forward at the stored id still has that
+# value and, if it moved, finds its current id. Importing by associated_rule_id
+# avoids depending on the position at all. A port forward whose
+# associated_rule_id is empty or "pass" has no unique key and is addressed by
+# id only.
+
+terraform import pfsense_firewall_nat_port_forward.https_to_web nat_5f3a1c2b4d6e70.12345678
+
+# Or by the current id (the order shown under Firewall > NAT > Port Forward):
+#   curl -s -H "X-API-Key: $PFSENSE_API_KEY" \
+#     "$PFSENSE_HOST/api/v2/firewall/nat/port_forwards" | jq '.data[] | {id, associated_rule_id, descr}'
+#   terraform import pfsense_firewall_nat_port_forward.https_to_web 0
 ```

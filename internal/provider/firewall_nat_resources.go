@@ -3,6 +3,8 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -73,6 +75,50 @@ func (natPortForwardMapper) applyImmediately(m *resource_firewall_nat_port_forwa
 }
 func (natPortForwardMapper) setApplyImmediately(m *resource_firewall_nat_port_forward.FirewallNatPortForwardModel, v types.Bool) {
 	m.ApplyImmediately = v
+}
+
+// A port forward's associated_rule_id (pfSense's `associated-rule-id`, e.g.
+// "nat_5f3a1c2b4d6e70.12345678") is a generated unique id that survives the
+// renumbering a deletion causes. It also accepts the shared modes "" (no
+// association) and "pass", and "new" is a request, not a stored value; those
+// identify nothing, so a port forward carrying one is looked up by its stored
+// id alone.
+var _ naturalKeyMapper[resource_firewall_nat_port_forward.FirewallNatPortForwardModel] = natPortForwardMapper{}
+
+func (natPortForwardMapper) naturalKeyAttr() string { return "associated_rule_id" }
+
+func (natPortForwardMapper) naturalKey(m *resource_firewall_nat_port_forward.FirewallNatPortForwardModel) types.String {
+	if m.AssociatedRuleId.IsNull() || m.AssociatedRuleId.IsUnknown() || !isUniqueRuleAssociation(m.AssociatedRuleId.ValueString()) {
+		return types.StringNull()
+	}
+	return m.AssociatedRuleId
+}
+
+func (natPortForwardMapper) naturalKeyFromData(data json.RawMessage) (string, error) {
+	var pf struct {
+		AssociatedRuleID *string `json:"associated_rule_id"`
+	}
+	if err := json.Unmarshal(data, &pf); err != nil {
+		return "", fmt.Errorf("decoding NAT port forward: %w", err)
+	}
+	// A payload without the field cannot be told apart from the one being
+	// looked up; treating it as a mismatch could drop a live port forward
+	// from state. An empty or shared value is a real answer: no unique key.
+	if pf.AssociatedRuleID == nil {
+		return "", errors.New("NAT port forward response has no associated_rule_id")
+	}
+	if !isUniqueRuleAssociation(*pf.AssociatedRuleID) {
+		return "", nil
+	}
+	return *pf.AssociatedRuleID, nil
+}
+
+func (natPortForwardMapper) listPath() string { return "/api/v2/firewall/nat/port_forwards" }
+
+// isUniqueRuleAssociation reports whether an associated_rule_id is a generated
+// id rather than one of the modes several port forwards share.
+func isUniqueRuleAssociation(v string) bool {
+	return v != "" && v != "pass" && v != "new"
 }
 
 func (natPortForwardMapper) toBody(_ context.Context, m *resource_firewall_nat_port_forward.FirewallNatPortForwardModel, id *int64, _ *diag.Diagnostics) any {
