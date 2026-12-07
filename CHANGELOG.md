@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0](https://github.com/laurigates/terraform-provider-pfsense/compare/v0.1.3...v0.2.0) (2026-12-07)
+
+
+### Features
+
+* **rule:** key firewall rules on tracker so a renumbered id is never overwritten ([#36](https://github.com/laurigates/terraform-provider-pfsense/issues/36)) ([6582e91](https://github.com/laurigates/terraform-provider-pfsense/commit/6582e9152953009e2389dfb0fe516b3e601f06bc))
+
+
+### Bug Fixes
+
+* **deps:** apply the open security updates and tidy the tools module ([#39](https://github.com/laurigates/terraform-provider-pfsense/issues/39)) ([994156c](https://github.com/laurigates/terraform-provider-pfsense/commit/994156c276a6f4bd807f6986a3a7dd3dda117927))
+* **rule:** accept match rules and a missing ipprotocol so live rules import ([#37](https://github.com/laurigates/terraform-provider-pfsense/issues/37)) ([bcbaff4](https://github.com/laurigates/terraform-provider-pfsense/commit/bcbaff4f3ab4e662a84c6806dbf8cf2fa92a37d4)), closes [#35](https://github.com/laurigates/terraform-provider-pfsense/issues/35)
+
 ## [0.1.3](https://github.com/laurigates/terraform-provider-pfsense/compare/v0.1.2...v0.1.3) (2026-12-06)
 
 
