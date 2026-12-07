@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/laurigates/terraform-provider-pfsense/compare/v0.2.0...v0.3.0) (2026-12-07)
+
+
+### Features
+
+* **nat:** key port forwards on associated_rule_id so a renumbered id is never overwritten ([#41](https://github.com/laurigates/terraform-provider-pfsense/issues/41)) ([9c1c6e4](https://github.com/laurigates/terraform-provider-pfsense/commit/9c1c6e43c651217fd3c7211c061d95a7937fb280))
+* **rule:** look rules up through the list endpoint and import by tracker ([#40](https://github.com/laurigates/terraform-provider-pfsense/issues/40)) ([8e89364](https://github.com/laurigates/terraform-provider-pfsense/commit/8e893640b50088eb8f8a00c2b1298fa325cd4b9e)), closes [#35](https://github.com/laurigates/terraform-provider-pfsense/issues/35)
+
+
+### Bug Fixes
+
+* **natural-key:** share one list fetch between concurrent lookups ([#45](https://github.com/laurigates/terraform-provider-pfsense/issues/45)) ([30d9376](https://github.com/laurigates/terraform-provider-pfsense/commit/30d9376d6b994fe12b270dfb8064e83e7951798f)), closes [#35](https://github.com/laurigates/terraform-provider-pfsense/issues/35)
+* **rule:** import live rules without a plan diff by dropping the server-field defaults ([#43](https://github.com/laurigates/terraform-provider-pfsense/issues/43)) ([bda45d7](https://github.com/laurigates/terraform-provider-pfsense/commit/bda45d77e02c235348e09f41e5b48ed1a9b7085e)), closes [#35](https://github.com/laurigates/terraform-provider-pfsense/issues/35)
+
 ## [0.2.0](https://github.com/laurigates/terraform-provider-pfsense/compare/v0.1.3...v0.2.0) (2026-12-07)
 
 
