@@ -8,6 +8,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -155,7 +157,7 @@ func FirewallRuleResourceSchema(ctx context.Context) schema.Schema {
 				},
 			},
 			"ipprotocol": schema.StringAttribute{
-				Required:            true,
+				Optional:            true,
 				Description:         "The IP version(s) this rule applies to.<br>",
 				MarkdownDescription: "The IP version(s) this rule applies to.<br>",
 				Validators: []validator.String{
@@ -284,12 +286,11 @@ func FirewallRuleResourceSchema(ctx context.Context) schema.Schema {
 				},
 			},
 			"tracker": schema.Int64Attribute{
-				Optional:            true,
 				Computed:            true,
 				Description:         "The internal tracking ID for this firewall rule.<br>",
 				MarkdownDescription: "The internal tracking ID for this firewall rule.<br>",
-				Validators: []validator.Int64{
-					int64validator.Between(0, 99999999999999),
+				PlanModifiers: []planmodifier.Int64{
+					int64planmodifier.UseStateForUnknown(),
 				},
 			},
 			"type": schema.StringAttribute{
@@ -301,6 +302,7 @@ func FirewallRuleResourceSchema(ctx context.Context) schema.Schema {
 						"pass",
 						"block",
 						"reject",
+						"match",
 					),
 					stringvalidator.LengthBetween(0, 1024),
 				},
