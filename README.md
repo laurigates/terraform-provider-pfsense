@@ -114,10 +114,10 @@ TF_CLI_CONFIG_FILE=../dev.tfrc PFSENSE_HOST=https://<box> PFSENSE_API_KEY=<key> 
 3. **`firewall_rule` resource + data source** (93 live rules) plus NAT —
    extend `generator_config.yml`, regenerate, replicate the thin CRUD layer.
    Consider extracting the generic envelope-CRUD into a shared helper first.
-4. **`id` stability strategy** — aliases key on `name` (see open question 5).
-   Rules and NAT still use positional ids, and rules are reordered more often
-   than aliases; key them on a stable field (a rule's `tracker`) through the
-   same `naturalKeyMapper` hook.
+4. **`id` stability strategy** — aliases key on `name` (see open question 5),
+   rules on `tracker`. Rules find a moved rule by reading single rules outward
+   from the stored id (`keyScanner`), because the rule list endpoint hangs.
+   NAT still uses positional ids.
 5. **Repo/publishing wiring** — create the GitHub repo, wire up
    release-please and registry publishing.
    **Publish with fresh history**: commits before the sanitization pass
