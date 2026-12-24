@@ -13,9 +13,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v5.6.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
 
@@ -34,9 +34,9 @@ jobs:
   regenerate-diff:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-go@v5.6.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
 
@@ -66,11 +66,11 @@ jobs:
   docs-diff:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@v7.0.1
 
       # tools/ is a separate module with its own (newer) Go requirement, so it
       # is the version file for this job — not the provider's go.mod.
-      - uses: actions/setup-go@v5.6.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: tools/go.mod
 
