@@ -28,7 +28,7 @@ func TestAccFirewallAlias(t *testing.T) {
 			},
 			{ // update (add an entry)
 				Config: testAccFirewallAliasConfig("acc_ports", "port", []string{"80", "443", "8080"}),
-				Check: resource.TestCheckResourceAttr("pfsense_firewall_alias.test", "address.#", "3"),
+				Check:  resource.TestCheckResourceAttr("pfsense_firewall_alias.test", "address.#", "3"),
 			},
 			{ // import
 				ResourceName:      "pfsense_firewall_alias.test",

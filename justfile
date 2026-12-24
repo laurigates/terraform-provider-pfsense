@@ -32,9 +32,25 @@ build:
 test:
     go test ./...
 
-# Static analysis
-vet:
+# Check formatting and run go vet; changes nothing
+lint:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    unformatted="$(gofmt -l main.go internal tools)"
+    if [ -n "$unformatted" ]; then
+        echo "gofmt needed (run 'just format'):" >&2
+        echo "$unformatted" >&2
+        exit 1
+    fi
     go vet ./...
+
+# Format the Go code
+format:
+    gofmt -w main.go internal tools
+
+# Remove built binaries
+clean:
+    rm -rf bin
 
 # tfplugindocs lives in the separate tools/ module so it stays out of the
 # provider's own dependency graph. It shells out to `terraform providers

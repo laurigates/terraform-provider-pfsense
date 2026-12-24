@@ -1,0 +1,12 @@
+# Text files are stored and checked out with LF.
+* text=auto eol=lf
+*.sh text eol=lf
+
+# Generated: collapsed in diffs, left out of language stats.
+.release-please-manifest.json linguist-generated
+CHANGELOG.md linguist-generated
+go.sum linguist-generated
+tools/go.sum linguist-generated
+provider-code-spec.json linguist-generated
+spec/openapi.flattened.json linguist-generated
+*_gen.go linguist-generated
