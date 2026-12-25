@@ -3,7 +3,7 @@
   "files.eol": "\n",
   "files.insertFinalNewline": true,
   "files.trimTrailingWhitespace": true,
-  "[terraform]": {
+  "[opentofu]": {
     "editor.defaultFormatter": "opentofu.vscode-opentofu"
   },
   "[go]": {
