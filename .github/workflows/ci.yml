@@ -23,7 +23,7 @@ jobs:
 
       - run: just build
 
-      - run: just vet
+      - run: just lint
 
       - run: just test
 
